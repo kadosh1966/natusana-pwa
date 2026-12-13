@@ -131,18 +131,91 @@ function NatuSanaLogo({ size = 'lg', showText = true }) {
 }
 
 // ============================================================================
-// 2. POOLS GLOBALES DE 22+ DISTRACTORES POR ESPECIALIDAD
+// COMPONENTE DE CELEBRACIÓN AL COMPLETAR UNA CATEGORÍA (LECCIÓN 10 DE 10)
+// Carga /celebracion-<specialtyId>.webp o .gif desde /public + respaldo liviano
+// ============================================================================
+function CategoryCelebration({ specialtyId }) {
+  const [imgStep, setImgStep] = useState(0); // 0: intenta .webp, 1: intenta .gif, 2: respaldo CSS
+
+  useEffect(() => {
+    setImgStep(0);
+  }, [specialtyId]);
+
+  const sources = [
+    `/celebracion-${specialtyId}.webp`,
+    `/celebracion-${specialtyId}.gif`
+  ];
+
+  if (imgStep < sources.length) {
+    return (
+      <div className="flex flex-col items-center justify-center my-3">
+        <img
+          src={sources[imgStep]}
+          alt="¡Categoría completada!"
+          onError={() => setImgStep(s => s + 1)}
+          className="w-40 h-40 object-contain rounded-2xl animate-bounce"
+          style={{ animationIterationCount: 2, animationDuration: '1.2s' }}
+        />
+        <span className="mt-2 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+          ¡Especialidad 100 % Completada!
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex flex-col items-center justify-center my-3 py-3 px-4 rounded-2xl bg-gradient-to-b from-amber-50 to-emerald-50 border border-amber-200">
+      <div className="flex items-center gap-3 text-3xl animate-bounce">
+        <span>✨</span>
+        <span className="text-5xl">🏆</span>
+        <span>🎉</span>
+      </div>
+      <span className="mt-2 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+        ¡Especialidad 100 % Completada!
+      </span>
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. POOLS DE DISTRACTORES (CON SUB-POOLS COHERENTES DE ESPECIALIDAD 1 v2)
 // ============================================================================
 const DISTRACTOR_POOLS = {
+  minerales_magnesio: [
+    'Citrato de magnesio', 'Bisglicinato de magnesio', 'Treonato de magnesio',
+    'Taurato de magnesio', 'Cloruro de magnesio', 'Malato de magnesio',
+    'Óxido de magnesio'
+  ],
+  minerales_potasio: [
+    'Citrato de potasio', 'Gluconato de potasio', 'Citrato de magnesio',
+    'Cloruro de magnesio', 'Citrato de calcio'
+  ],
+  minerales_zinc: [
+    'Citrato de zinc', 'Zinc bisglicinato (quelado)', 'Picolinato de zinc',
+    'Sulfato de zinc', 'Citrato de magnesio', 'Hierro bisglicinato (quelado)'
+  ],
+  minerales_calcio: [
+    'Citrato de calcio', 'Carbonato de calcio', 'Citrato de magnesio',
+    'Citrato de potasio', 'Citrato de zinc'
+  ],
+  minerales_hierro: [
+    'Hierro bisglicinato (quelado)', 'Sulfato ferroso', 'Zinc bisglicinato (quelado)',
+    'Citrato de calcio', 'Citrato de magnesio'
+  ],
+  minerales_estrella: [
+    'Citrato de magnesio', 'Bisglicinato de magnesio', 'Treonato de magnesio',
+    'Taurato de magnesio', 'Cloruro de magnesio', 'Malato de magnesio',
+    'Citrato de potasio', 'Gluconato de potasio', 'Citrato de zinc',
+    'Zinc bisglicinato (quelado)', 'Picolinato de zinc', 'Citrato de calcio',
+    'Hierro bisglicinato (quelado)'
+  ],
   minerales: [
     'Citrato de magnesio', 'Bisglicinato de magnesio', 'Treonato de magnesio',
-    'Cloruro de magnesio', 'Óxido de magnesio', 'Malato de magnesio',
-    'Citrato de potasio', 'Gluconato de potasio', 'Cloruro de potasio',
-    'Zinc bisglicinato (quelado)', 'Picolinato de zinc', 'Sulfato de zinc',
-    'Citrato de calcio', 'Carbonato de calcio', 'Calcio de coral',
-    'Hierro bisglicinato (quelado)', 'Sulfato ferroso', 'Levadura de selenio',
-    'Picolinato de cromo', 'Sulfato de cobre', 'Gluconato de manganeso',
-    'Metilsulfonilmetano (MSM)', 'Boro quelado'
+    'Taurato de magnesio', 'Cloruro de magnesio', 'Malato de magnesio',
+    'Óxido de magnesio', 'Citrato de potasio', 'Gluconato de potasio',
+    'Citrato de zinc', 'Zinc bisglicinato (quelado)', 'Picolinato de zinc',
+    'Sulfato de zinc', 'Citrato de calcio', 'Carbonato de calcio',
+    'Hierro bisglicinato (quelado)', 'Sulfato ferroso'
   ],
   adaptogenos: [
     'Ashwagandha (Withania somnifera)', 'Maca negra', 'Maca roja',
@@ -200,7 +273,7 @@ const SPECIALTIES = [
     title: 'Especialista en Citratos y Minerales Quelados',
     certificateTitle: 'Asesor Certificado en Terapia de Minerales y Citratos',
     icon: '⚡',
-    subtitle: 'Citrato de magnesio, potasio, zinc quelado y biodisponibilidad'
+    subtitle: 'Magnesios, potasio, zinc, calcio, hierro y lectura de etiquetas'
   },
   {
     id: 'adaptogenos',
@@ -254,7 +327,7 @@ const BONUS_ACTIVITIES = [
     title: 'Palabra Oculta (Estilo Wordle)',
     icon: '🔤',
     xpBonus: '+35 XP',
-    description: 'Adivina el superalimento o principio activo del día letra por letra a partir de una pista clínica.',
+    description: 'Adivina el superalimento o principio activo del día letra por letra a partir de una pista práctica.',
     badge: 'Próximamente'
   },
   {
@@ -270,7 +343,7 @@ const BONUS_ACTIVITIES = [
     title: 'Arma la Sinergia (El Alquimista)',
     icon: '🧪',
     xpBonus: '+45 XP',
-    description: 'Selecciona el cofactor exacto que multiplica la biodisponibilidad (ej. Cúrcuma + Piperina, Hierro + Camu Camu).',
+    description: 'Selecciona el cofactor exacto que multiplica la absorción (ej. Cúrcuma + Piperina, Hierro + Camu Camu).',
     badge: 'Próximamente'
   },
   {
@@ -287,35 +360,41 @@ const FALLBACK_QUESTIONS = [
   {
     id: 'CIT-001',
     specialty_id: 'citratos',
+    module_num: 1,
     dynamic_type: 'D3',
-    statement: 'Un cliente entra a la tienda pidiendo "magnesio para el estreñimiento crónico y pesadez estomacal". ¿Qué presentación de magnesio debes recomendarle como primera opción?',
+    statement: 'Si buscas un magnesio que sirva como apoyo ocasional y por pocos días cuando sientes la digestión un poco lenta, ¿cuál es la presentación más conocida para ese uso?',
     correct_answer: 'Citrato de magnesio',
-    distractor_pool_category: 'minerales',
-    feedback_correct: '¡Correcto! El ácido cítrico unido al magnesio genera un efecto osmótico natural que atrae agua al lumen intestinal, ablandando las heces sin irritar.',
-    feedback_error: 'Para el tránsito lento, el Citrato es la opción indicada por su efecto osmótico. Formas como el bisglicinato se absorben antes de llegar al colon.',
-    commercial_tip: 'Recomienda tomarlo por la noche disuelto en agua tibia (1/2 cucharadita o 2 cápsulas).'
+    distractor_pool_category: 'minerales_magnesio',
+    custom_distractors: '',
+    feedback_correct: '¡Exacto! El citrato de magnesio atrae un poco de agua hacia el intestino y ayuda a ablandar las heces, por eso suele usarse como apoyo ocasional para ir al baño.',
+    feedback_error: 'Para un apoyo ocasional del tránsito intestinal, la opción habitual es el Citrato de magnesio. Otras formas, como el bisglicinato, suelen ser más suaves y no buscan ese efecto.',
+    commercial_tip: 'Respeta siempre la porción que indica la etiqueta del frasco y tómalo con un buen vaso de agua. Si el estreñimiento es frecuente, lo correcto es consultar al médico.'
   },
   {
     id: 'CIT-002',
     specialty_id: 'citratos',
+    module_num: 1,
     dynamic_type: 'D1',
-    statement: '¿Cuál es la principal ventaja terapéutica de un mineral "quelado" o en forma de "citrato" frente a formas inorgánicas tradicionales como el óxido o carbonato?',
-    correct_answer: 'Mucho mayor biodisponibilidad y menor irritación gástrica',
-    distractor_pool_category: 'minerales',
-    feedback_correct: '¡Exacto! Los minerales unidos a moléculas orgánicas no dependen de acidez extrema y superan el 30-40% de absorción frente al 4% del óxido.',
-    feedback_error: 'Las formas inorgánicas apenas se absorben (~4%) y suelen provocar acidez. Los citratos garantizan alta absorción.',
-    commercial_tip: 'Explica con claridad: "Con el citrato tu cuerpo aprovecha casi todo el mineral; con presentaciones genéricas la mayor parte se elimina".'
+    statement: '¿Por qué muchas personas prefieren un mineral en forma de citrato o quelado (como bisglicinato) frente a versiones más básicas de botica como el óxido?',
+    correct_answer: 'Porque el cuerpo suele absorberlo mejor y cae más suave',
+    distractor_pool_category: '',
+    custom_distractors: 'Porque tiene un sabor más dulce de forma natural|Porque no necesita tomarse con agua|Porque reemplaza por completo las comidas diarias|Porque sirve para curar cualquier malestar en horas',
+    feedback_correct: '¡Muy bien! Las formas orgánicas como los citratos y quelatos se disuelven y aprovechan con mayor facilidad, y suelen ser más amables con el estómago.',
+    feedback_error: 'La ventaja principal de los citratos y minerales quelados es que el organismo los aprovecha mejor y suelen tolerarse con menos pesadez estomacal.',
+    commercial_tip: 'Al comparar dos frascos, no te fijes solo en el precio: revisa qué tipo de mineral trae en la lista de ingredientes.'
   },
   {
     id: 'CIT-003',
     specialty_id: 'citratos',
-    dynamic_type: 'D3',
-    statement: 'Un deportista consulta por calambres musculares nocturnos y retención de líquidos. Además del magnesio, ¿qué mineral alcalinizante completa la dupla electrolítica?',
-    correct_answer: 'Citrato de potasio',
-    distractor_pool_category: 'minerales',
-    feedback_correct: '¡Muy bien! El citrato de potasio actúa en sinergia con el magnesio dentro de la célula muscular y ayuda a alcalinizar el medio urinario.',
-    feedback_error: 'El compañero directo del magnesio para la transmisión neuromuscular y prevención de calambres es el Citrato de potasio.',
-    commercial_tip: 'Sugiere combinar Citrato de Magnesio y Citrato de Potasio para hidratación celular completa.'
+    module_num: 1,
+    dynamic_type: 'D4',
+    statement: 'Todos los suplementos de magnesio que se venden en el mercado se absorben igual y hacen exactamente lo mismo en el cuerpo.',
+    correct_answer: 'Mito',
+    distractor_pool_category: '',
+    custom_distractors: '',
+    feedback_correct: '¡Es un mito! Cada tipo de magnesio está unido a un compuesto distinto, lo que cambia qué tan bien se absorbe y si es más suave o más activo en el intestino.',
+    feedback_error: 'En realidad es un mito: no actúa igual un óxido de magnesio que un citrato o un bisglicinato, tanto en absorción como en tolerancia digestiva.',
+    commercial_tip: 'Antes de comprar un frasco que solo dice "Magnesio" al frente, dale la vuelta y lee el nombre completo del ingrediente (citrato, bisglicinato, cloruro, etc.).'
   },
   {
     id: 'ADP-001',
@@ -324,6 +403,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Una profesional acude buscando un apoyo natural porque siente "niebla mental", falta de concentración y olvidos frecuentes. ¿Qué hongo funcional recomiendas?',
     correct_answer: 'Melena de León (Hericium erinaceus)',
     distractor_pool_category: 'adaptogenos',
+    custom_distractors: '',
     feedback_correct: '¡Exacto! La Melena de León estimula la síntesis del Factor de Crecimiento Nervioso (NGF), favoreciendo neuroplasticidad y foco.',
     feedback_error: 'Para foco mental el hongo específico es la Melena de León. Reishi es para descanso y Cordyceps para energía física.',
     commercial_tip: 'Recomienda tomarlo por la mañana junto con el desayuno o café matutino.'
@@ -335,6 +415,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Un cliente con estrés laboral elevado, cortisol alto y dificultad para conciliar el sueño busca un adaptógeno relajante no sedante. ¿Cuál es el más indicado?',
     correct_answer: 'Ashwagandha (Withania somnifera)',
     distractor_pool_category: 'adaptogenos',
+    custom_distractors: '',
     feedback_correct: '¡Excelente! Los witanólidos de la Ashwagandha modulan el eje hipotalámico-pituitario-adrenal, reduciendo los niveles de cortisol sérico.',
     feedback_error: 'Para bajar el cortisol y mejorar la calidad del descanso nocturno, la primera línea adaptogénica es la Ashwagandha.',
     commercial_tip: 'Sugiere tomarla por la tarde-noche después de la cena para favorecer el descanso reparador.'
@@ -346,6 +427,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Un cliente lleva espirulina o hierro vegetal. Para maximizar la absorción intestinal de ese hierro no hemo, ¿con qué superalimento amazónico debes acompañarlo?',
     correct_answer: 'Camu Camu en polvo',
     distractor_pool_category: 'superalimentos',
+    custom_distractors: '',
     feedback_correct: '¡Brillante! La altísima vitamina C natural del Camu Camu reduce el hierro férrico a ferroso, multiplicando su absorción intestinal.',
     feedback_error: 'El hierro vegetal necesita un medio rico en vitamina C natural como el Camu Camu para asimilarse.',
     commercial_tip: 'Recomendación práctica: "Acompaña tu fuente de hierro con media cucharadita de Camu Camu en agua o jugo cítrico".'
@@ -357,6 +439,7 @@ const FALLBACK_QUESTIONS = [
     statement: '¿Qué superalimento andino obtenido por fermentación bacteriana tradicional de la papa destaca como gastroprotector natural y regenerador de mucosa?',
     correct_answer: 'Tocosh deshidratado / liofilizado',
     distractor_pool_category: 'superalimentos',
+    custom_distractors: '',
     feedback_correct: '¡Correcto! El proceso de fermentación del Tocosh genera metabolitos naturales que protegen la mucosa gástrica y fortalecen la inmunidad.',
     feedback_error: 'El fermentado ancestral reconocido por su acción protectora sobre el estómago es el Tocosh.',
     commercial_tip: 'Ofrece la presentación en cápsulas liofilizadas para quienes desean todos los beneficios sin el olor característico.'
@@ -368,6 +451,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Un cliente consulta por ardor estomacal frecuente y busca una alternativa natural que recubra y calme la mucosa gástrica de inmediato. ¿Qué recomiendas?',
     correct_answer: 'Gel / Extracto de Aloe Vera liofilizado',
     distractor_pool_category: 'digestivo',
+    custom_distractors: '',
     feedback_correct: '¡Correcto! El aloe vera contiene mucílagos y acemanano que actúan como bálsamo protector sobre las paredes del estómago.',
     feedback_error: 'Para calmar de inmediato la mucosa irritada, el Aloe Vera es el protector botánico ideal.',
     commercial_tip: 'Recomienda tomarlo 20 minutos antes de las comidas principales.'
@@ -379,6 +463,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Después de un tratamiento con antibióticos, ¿qué combinación ofrece la recuperación más completa de la microbiota intestinal?',
     correct_answer: 'Probióticos multicepa (Lactobacillus + Bifidobacterium)',
     distractor_pool_category: 'digestivo',
+    custom_distractors: '',
     feedback_correct: '¡Exacto! Repoblar con cepas vivas de Lactobacillus y Bifidobacterium restaura el equilibrio de la barrera intestinal.',
     feedback_error: 'Tras antibióticos es fundamental reponer bacterias benéficas vivas mediante probióticos multicepa.',
     commercial_tip: 'Recuerda indicar que los probióticos se toman separados al menos 2 horas de cualquier antibiótico.'
@@ -390,6 +475,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'Un cliente pregunta la diferencia entre Colágeno Hidrolizado y Colágeno No Desnaturalizado Tipo II (UC-II). ¿Cuál es la respuesta técnica correcta?',
     correct_answer: 'El hidrolizado aporta aminoácidos estructurales a dosis altas (10g), mientras que el Tipo II modula la respuesta inmune a microdosis (40mg)',
     distractor_pool_category: 'articular',
+    custom_distractors: '',
     feedback_correct: '¡Excelente distinción! El UC-II actúa modulando la inflamación articular por tolerancia oral, mientras el hidrolizado aporta péptidos.',
     feedback_error: 'El colágeno Tipo II actúa a dosis pequeñas (40mg) frenando el desgaste inmunológico del cartílago.',
     commercial_tip: 'Para dolor articular puntual sugiere Colágeno Tipo II en cápsulas; para nutrición integral de piel y tendones, Hidrolizado en polvo.'
@@ -401,6 +487,7 @@ const FALLBACK_QUESTIONS = [
     statement: 'La curcumina de la cúrcuma tiene baja absorción intestinal por sí sola. ¿Con qué extracto natural debe formularse para incrementar su biodisponibilidad hasta en un 2000%?',
     correct_answer: 'Extracto de pimienta negra (Piperina)',
     distractor_pool_category: 'articular',
+    custom_distractors: '',
     feedback_correct: '¡Brillante! La piperina inhibe la glucuronidación hepática e intestinal de la curcumina, multiplicando su paso a la sangre.',
     feedback_error: 'El cofactor indispensable para que la cúrcuma se absorba de verdad es la Piperina (pimienta negra).',
     commercial_tip: 'Verifica siempre en etiqueta que la Cúrcuma venga activada con Piperina y consúmela junto con alguna grasa saludable.'
@@ -805,7 +892,6 @@ export default function App() {
       const code6 = String(Math.floor(100000 + Math.random() * 900000));
       setGeneratedCode(code6);
 
-      // Envío en vivo con tus llaves de EmailJS (compatible con {{email}}/{{to_email}} y {{passcode}}/{{recovery_code}})
       const emailRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1066,19 +1152,36 @@ export default function App() {
     const poolForSpec = dbQuestions.filter(q => q.specialty_id === specId);
     const baseList = poolForSpec.length > 0 ? poolForSpec : FALLBACK_QUESTIONS.filter(q => q.specialty_id === specId);
 
-    const moduleSpecific = baseList.filter(q => Number(q.module_num) === nextLesson);
-    const sourceQuestions = moduleSpecific.length > 0 ? [...moduleSpecific, ...baseList] : baseList;
+    // Toma exactamente las 10 preguntas del módulo actual en orden progresivo (si ya existen)
+    const moduleSpecific = baseList
+      .filter(q => Number(q.module_num) === nextLesson)
+      .sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
 
     const tenQuestionsBlock = [];
-    let safetyCounter = 0;
-    while (tenQuestionsBlock.length < QUESTIONS_PER_LESSON && safetyCounter < 50) {
-      const shuffledBatch = shuffleArray(sourceQuestions);
-      for (const item of shuffledBatch) {
-        if (tenQuestionsBlock.length < QUESTIONS_PER_LESSON) {
-          tenQuestionsBlock.push({ ...item, instanceKey: `${item.id}-${tenQuestionsBlock.length}-${Math.random()}` });
+
+    if (moduleSpecific.length >= QUESTIONS_PER_LESSON) {
+      moduleSpecific.slice(0, QUESTIONS_PER_LESSON).forEach((item, idx) => {
+        tenQuestionsBlock.push({ ...item, instanceKey: `${item.id}-${idx}-${Math.random()}` });
+      });
+    } else {
+      // Para especialidades en construcción con menos de 10 preguntas en este módulo
+      moduleSpecific.forEach((item, idx) => {
+        tenQuestionsBlock.push({ ...item, instanceKey: `${item.id}-${idx}-${Math.random()}` });
+      });
+      const usedIds = new Set(moduleSpecific.map(q => q.id));
+      const remainingPool = baseList.filter(q => !usedIds.has(q.id));
+      const fillerSource = remainingPool.length > 0 ? remainingPool : baseList;
+
+      let safetyCounter = 0;
+      while (tenQuestionsBlock.length < QUESTIONS_PER_LESSON && safetyCounter < 50) {
+        const shuffledBatch = shuffleArray(fillerSource);
+        for (const item of shuffledBatch) {
+          if (tenQuestionsBlock.length < QUESTIONS_PER_LESSON) {
+            tenQuestionsBlock.push({ ...item, instanceKey: `${item.id}-${tenQuestionsBlock.length}-${Math.random()}` });
+          }
         }
+        safetyCounter++;
       }
-      safetyCounter++;
     }
 
     setCurrentSpecId(specId);
@@ -1095,28 +1198,52 @@ export default function App() {
 
   const currentQ = lessonQuestions[qIndex] || FALLBACK_QUESTIONS[0];
 
+  // MOTOR HÍBRIDO DE OPCIONES: D4 Binario | custom_distractors | Sub-pool temático
   useEffect(() => {
     if (!currentQ) return;
     setSelectedOption(null);
     setFeedbackState(null);
 
+    // 1. Modo Binario limpio (D4: Mito / Verdad)
     if (currentQ.dynamic_type === 'D4') {
       setOptionsOnScreen(['Verdad', 'Mito']);
       return;
     }
 
+    const correctClean = (currentQ.correct_answer || '').trim();
+    const correctLower = correctClean.toLowerCase();
+
+    // 2. Modo Distractores Propios (columna custom_distractors separada por "|")
+    if (currentQ.custom_distractors && currentQ.custom_distractors.trim().length > 0) {
+      const customList = currentQ.custom_distractors
+        .split('|')
+        .map(item => item.trim())
+        .filter(item => item.length > 0 && item.toLowerCase() !== correctLower);
+
+      const chosenCustom = shuffleArray(customList).slice(0, 2);
+      setOptionsOnScreen(shuffleArray([correctClean, ...chosenCustom]));
+      return;
+    }
+
+    // 3. Modo Sub-pool temático (tabla distractor_pools)
     const poolCategory = currentQ.distractor_pool_category || 'minerales';
-    const rawPool = dbPools[poolCategory] || DISTRACTOR_POOLS[poolCategory] || DISTRACTOR_POOLS.minerales;
+    const rawPool =
+      dbPools[poolCategory] ||
+      DISTRACTOR_POOLS[poolCategory] ||
+      dbPools.minerales ||
+      DISTRACTOR_POOLS.minerales ||
+      [];
+
     const filteredPool = rawPool.filter(
-      item => item.toLowerCase().trim() !== (currentQ.correct_answer || '').toLowerCase().trim()
+      item => item.toLowerCase().trim() !== correctLower
     );
     const chosenDistractors = shuffleArray(filteredPool).slice(0, 2);
-    setOptionsOnScreen(shuffleArray([currentQ.correct_answer, ...chosenDistractors]));
+    setOptionsOnScreen(shuffleArray([correctClean, ...chosenDistractors]));
   }, [currentQ, dbPools]);
 
   const handleVerifyAnswer = () => {
     if (!selectedOption) return;
-    const isRight = selectedOption === currentQ.correct_answer;
+    const isRight = selectedOption.trim() === (currentQ.correct_answer || '').trim();
     if (isRight) {
       setFeedbackState('correct');
       setCorrectCountInLesson(c => c + 1);
@@ -1263,7 +1390,7 @@ export default function App() {
           <span className={`w-2 h-2 rounded-full shrink-0 ${dbStatus === 'online' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
           {isGuest ? (
             <span className="text-[11px] text-emerald-300 font-semibold truncate">
-              • Visitante
+- Visitante
             </span>
           ) : (
             <button
@@ -1271,7 +1398,7 @@ export default function App() {
               className="text-[11px] text-emerald-300 hover:text-white font-semibold truncate flex items-center gap-1 underline-offset-2 hover:underline"
               title="Editar mi perfil"
             >
-              • {userName} <UserCog className="w-3 h-3 inline shrink-0" />
+- {userName} <UserCog className="w-3 h-3 inline shrink-0" />
             </button>
           )}
         </div>
@@ -2417,14 +2544,21 @@ export default function App() {
           <div className="p-6 flex flex-col justify-between text-center min-h-[480px]">
             {lessonResultType === 'approved' ? (
               <div>
-                {/* 3 Estrellas Amarillas Encendidas */}
-                <div className="flex items-center justify-center gap-2 mb-3">
-                  {[1, 2, 3].map(n => (
-                    <Star key={n} className="w-11 h-11 text-amber-400 fill-amber-400 drop-shadow" />
-                  ))}
-                </div>
+                {/* Animación especial cuando aprueba la Lección 10 (100 preguntas de la categoría) */}
+                {currentLessonNum >= LESSONS_PER_SPECIALTY ? (
+                  <CategoryCelebration specialtyId={currentSpecId} />
+                ) : (
+                  <div className="flex items-center justify-center gap-2 mb-3">
+                    {[1, 2, 3].map(n => (
+                      <Star key={n} className="w-11 h-11 text-amber-400 fill-amber-400 drop-shadow" />
+                    ))}
+                  </div>
+                )}
+
                 <h2 className="text-2xl font-black text-slate-800">
-                  ¡Lección {currentLessonNum} Aprobada con 3 Estrellas!
+                  {currentLessonNum >= LESSONS_PER_SPECIALTY
+                    ? '¡Categoría Completada y Diploma Desbloqueado!'
+                    : `¡Lección ${currentLessonNum} Aprobada con 3 Estrellas!`}
                 </h2>
                 <p className="text-xs text-emerald-700 font-bold mt-1">
                   Acertaste {correctCountInLesson} de {lessonQuestions.length} preguntas y conservaste tus vidas.
@@ -2534,7 +2668,9 @@ export default function App() {
                     onClick={() => { setScreen('P2'); setActiveTab('ruta'); }}
                     className="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 border-b-4 border-emerald-800 text-white font-extrabold text-sm uppercase"
                   >
-                    Continuar con la siguiente lección
+                    {currentLessonNum >= LESSONS_PER_SPECIALTY
+                      ? 'Volver a la Ruta'
+                      : 'Continuar con la siguiente lección'}
                   </button>
                 </>
               )}
