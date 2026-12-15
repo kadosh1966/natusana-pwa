@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Heart, Flame, Coins, Award, RefreshCw, Sparkles,
   Trophy, Download, Eye, EyeOff, LogOut,
@@ -7,19 +7,18 @@ import {
 } from 'lucide-react';
 
 // ============================================================================
-// 1. CONFIGURACIÓN DE SUPABASE, EMAILJS, LOGO, MASCOTA, ICONOS Y BANNER
+// 1. CONFIGURACIÓN DE SUPABASE, EMAILJS, LOGO, MASCOTA, ICONOS, XP Y BANNER
 // ============================================================================
 const SUPABASE_URL = 'https://yxpcctelsoqtsvtcczbc.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_edcInk7TUTAxp9VjxvU0rg_e4_pCemG';
 const STORAGE_KEY = 'natusana_active_session_v3';
 const SPLASH_SESSION_KEY = 'natusana_splash_seen_v1';
 
-// Duración de la animación de entrada (1.80s exactos del WebP + 0.35s de pausa/salida suave)
-// Si luego deseas alargar o acortar el splash, solo ajusta este número en milisegundos.
+// Duración de la animación de entrada tras cargar la imagen (1.80s del WebP + 0.35s de salida suave)
 const SPLASH_DURATION_MS = 2150;
+const SPLASH_MAX_WAIT_MS = 5000;
 
 // Rutas fijas en la carpeta public/ de GitHub (actualizables sin tocar código)
-
 const LOGO_PATHS = ['/logo-natusana.webp', '/NatuSana-logo.webp', '/logo-natusana.png', '/mascota/01-leyendo-original.webp'];
 
 const MASCOT_PATHS = {
@@ -44,19 +43,31 @@ const EMAILJS_CONFIG = {
 };
 
 // CONFIGURACIÓN DEL BANNER PUBLICITARIO INFERIOR FIJO (solo visible dentro de la app, oculto en Bienvenida)
+// Para activar un auspiciador real luego, pega la URL de su imagen en imageUrl y cambia badgeText/titleText/ctaText/linkUrl.
 const BANNER_CONFIG = {
-  imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=1000&q=80',
-  linkUrl: 'https://wa.me/51999999999?text=Hola,%20vengo%20de%20la%20app%20NatuSana%20y%20quiero%20informaci%C3%B3n%20de%20suplementos%20naturales',
-  altText: 'Suplementos Naturales Certificados - Descubre dónde comprarlos aquí',
-  badgeText: 'ESPACIO PATROCINADO',
-  ctaText: 'Ver catálogo >'
+  imageUrl: '',
+  linkUrl:
+    'https://wa.me/51954020424?text=Hola%2C%20vi%20el%20espacio%20publicitario%20en%20la%20app%20NatuSana%20y%20quiero%20informaci%C3%B3n%20para%20auspiciar%20mi%20marca%20o%20tienda.',
+  badgeText: 'PUBLICIDAD EN NATUSANA',
+  titleText: 'ESPACIO RESERVADO PARA AUSPICIADORES',
+  ctaText: 'Anuncia aquí'
 };
 
-// Reglas pedagógicas acordadas: 10 lecciones x 10 preguntas, 9 aciertos (3 estrellas) y 2 vidas por lección
+// Reglas pedagógicas y economía de XP v2.2:
+// - 10 lecciones x 10 preguntas, 9 aciertos (3 estrellas) y 2 corazones por lección
+// - Aprobar lección nueva: +10 XP por acierto + 30 XP bono aprobar (120 XP con 9/10)
+// - Ronda perfecta (10/10 sin errores): +20 XP extra (150 XP totales)
+// - Reprobar (0 corazones): 0 XP (protege el Ranking contra farmeo)
+// - Repaso de una lección ya aprobada anteriormente: +20 XP fijos al aprobar
 const LESSONS_PER_SPECIALTY = 10;
 const QUESTIONS_PER_LESSON = 10;
 const MIN_CORRECT_FOR_3_STARS = 9;
 const MAX_LIVES_PER_LESSON = 2;
+
+const XP_PER_CORRECT = 10;
+const XP_BONUS_APPROVE = 30;
+const XP_BONUS_PERFECT = 20;
+const XP_REVIEW_BONUS = 20;
 
 const supabaseRequest = async (endpoint, options = {}) => {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
@@ -74,6 +85,16 @@ const supabaseRequest = async (endpoint, options = {}) => {
   }
   const text = await res.text();
   return text ? JSON.parse(text) : null;
+};
+
+// Lectura segura de atajos de prueba en URL: ?test=splash | ?test=celebracion
+const getUrlTestParam = () => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('test') || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
 };
 
 // ============================================================================
@@ -131,8 +152,8 @@ function MascotState({ state = 'leyendo', className = 'w-14 h-14', alt = 'Mascot
   );
 }
 
-// Ícono WebP opcional (para pestañas y categorías) con respaldo automático al ícono/emoji actual
-function WebpIconWithFallback({ src, alt, className = 'w-5 h-5', fallback }) {
+// Ícono WebP (pestañas y categorías) con respaldo automático al ícono/emoji
+function WebpIconWithFallback({ src, alt, className = 'w-7 h-7', fallback }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -151,20 +172,40 @@ function WebpIconWithFallback({ src, alt, className = 'w-5 h-5', fallback }) {
   );
 }
 
-// Pantalla de entrada (Splash) con la animación de semilla a personaje (1.80s)
+// Pantalla de entrada (Splash) con sincronización onLoad para que la animación WebP (1.80s) siempre se vea completa
 function SplashIntro({ onFinish }) {
   const [fading, setFading] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const imgRef = useRef(null);
   const playSeed = useMemo(() => Date.now(), []);
 
+  // Si el navegador ya tenía el recurso listo en memoria
   useEffect(() => {
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    }
+  }, []);
+
+  // Temporizador de seguridad por si la conexión tarda demasiado en cargar el WebP
+  useEffect(() => {
+    if (imgLoaded || imgFailed) return;
+    const safetyTimer = setTimeout(() => {
+      setImgLoaded(true);
+    }, SPLASH_MAX_WAIT_MS);
+    return () => clearTimeout(safetyTimer);
+  }, [imgLoaded, imgFailed]);
+
+  // El reloj de 2.15s recién arranca cuando la imagen WebP terminó de cargar (onLoad) o falló
+  useEffect(() => {
+    if (!imgLoaded && !imgFailed) return;
     const fadeTimer = setTimeout(() => setFading(true), Math.max(1200, SPLASH_DURATION_MS - 300));
     const doneTimer = setTimeout(() => onFinish(), SPLASH_DURATION_MS);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
     };
-  }, [onFinish]);
+  }, [imgLoaded, imgFailed, onFinish]);
 
   return (
     <div
@@ -175,10 +216,14 @@ function SplashIntro({ onFinish }) {
     >
       {!imgFailed ? (
         <img
+          ref={imgRef}
           src={`${MASCOT_PATHS.animEntrada}?v=${playSeed}`}
           alt="NatuSana"
+          onLoad={() => setImgLoaded(true)}
           onError={() => setImgFailed(true)}
-          className="w-48 h-48 object-contain"
+          className={`w-52 h-52 object-contain transition-opacity duration-150 ${
+            imgLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       ) : (
         <NatuSanaLogo size="xl" />
@@ -213,7 +258,7 @@ function CategoryCelebration({ specialtyId }) {
           src={sources[imgStep]}
           alt="¡Categoría completada!"
           onError={() => setImgStep(s => s + 1)}
-          className="w-44 h-44 object-contain"
+          className="w-48 h-48 object-contain"
         />
         <span className="mt-2 text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
           ¡Especialidad 100 % Completada!
@@ -237,9 +282,10 @@ function CategoryCelebration({ specialtyId }) {
 }
 
 // ============================================================================
-// 2. POOLS DE DISTRACTORES (CON SUB-POOLS COHERENTES DE ESPECIALIDAD 1 v2)
+// 2. POOLS DE DISTRACTORES DE RESPALDO (SUB-POOLS v2.1 DE LAS 5 ESPECIALIDADES)
 // ============================================================================
 const DISTRACTOR_POOLS = {
+  // Especialidad 1: Citratos y Minerales
   minerales_magnesio: [
     'Citrato de magnesio', 'Bisglicinato de magnesio', 'Treonato de magnesio',
     'Taurato de magnesio', 'Cloruro de magnesio', 'Malato de magnesio',
@@ -276,56 +322,142 @@ const DISTRACTOR_POOLS = {
     'Sulfato de zinc', 'Citrato de calcio', 'Carbonato de calcio',
     'Hierro bisglicinato (quelado)', 'Sulfato ferroso'
   ],
+
+  // Especialidad 2: Adaptógenos y Hongos
+  adaptogenos_hongos: [
+    'Melena de León (Hericium erinaceus)', 'Reishi (Ganoderma lucidum)',
+    'Cordyceps (Cordyceps militaris / sinensis)', 'Chaga (Inonotus obliquus)',
+    'Cola de Pavo (Trametes versicolor)', 'Maitake (Grifola frondosa)',
+    'Shiitake (Lentinula edodes)'
+  ],
+  adaptogenos_calma: [
+    'Ashwagandha (Withania somnifera)', 'Reishi (Ganoderma lucidum)',
+    'Tulsi (Albahaca sagrada)', 'Shatavari (Asparagus racemosus)',
+    'Schisandra chinensis'
+  ],
+  adaptogenos_energia: [
+    'Cordyceps (Cordyceps militaris / sinensis)', 'Rhodiola rosea',
+    'Ginseng Panax (coreano)', 'Ginseng siberiano (Eleuterococo)',
+    'Maca negra', 'Schisandra chinensis'
+  ],
+  adaptogenos_cognitivos: [
+    'Melena de León (Hericium erinaceus)', 'Bacopa monnieri',
+    'Gotu Kola (Centella asiática)', 'Rhodiola rosea', 'Ginkgo biloba'
+  ],
+  adaptogenos_macas: [
+    'Maca amarilla', 'Maca roja', 'Maca negra', 'Maca gelatinizada', 'Maca cruda en polvo'
+  ],
   adaptogenos: [
     'Ashwagandha (Withania somnifera)', 'Maca negra', 'Maca roja',
     'Maca amarilla', 'Melena de León (Hericium erinaceus)', 'Reishi (Ganoderma lucidum)',
-    'Cordyceps sinensis', 'Chaga (Inonotus obliquus)', 'Ginseng Panax coreano',
+    'Cordyceps (Cordyceps militaris / sinensis)', 'Chaga (Inonotus obliquus)', 'Ginseng Panax (coreano)',
     'Ginseng siberiano (Eleuterococo)', 'Rhodiola rosea', 'Schisandra chinensis',
-    'Holy Basil (Tulsi)', 'Astrágalo (Astragalus membranaceus)', 'Cola de Pavo (Trametes versicolor)',
+    'Tulsi (Albahaca sagrada)', 'Astrágalo (Astragalus membranaceus)', 'Cola de Pavo (Trametes versicolor)',
     'Maitake (Grifola frondosa)', 'Shiitake (Lentinula edodes)', 'Bacopa monnieri',
     'Gotu Kola (Centella asiática)', 'Shatavari (Asparagus racemosus)', 'Maca gelatinizada',
     'Ginkgo biloba'
   ],
+
+  // Especialidad 3: Superalimentos Nativos
+  super_antioxidantes: [
+    'Camu Camu en polvo', 'Aguaymanto deshidratado', 'Maíz morado (extracto rico en antocianinas)',
+    'Cacao criollo puro', 'Harina de lúcuma', 'Harina de algarrobo'
+  ],
+  super_grasas_semillas: [
+    'Aceite de Sacha Inchi', 'Chía negra', 'Semillas de cáñamo', 'Cacao criollo puro', 'Polen apícola multifloral'
+  ],
+  super_verdes_algas: [
+    'Espirulina', 'Chlorella en polvo', 'Moringa oleifera en polvo', 'Hierba de trigo (Wheatgrass)', 'Matcha en polvo'
+  ],
+  super_andinos_granos: [
+    'Quinua gelatinizada', 'Cañihua en polvo', 'Kiwicha (amaranto)', 'Harina de lúcuma', 'Harina de algarrobo', 'Polvo de yacón (rico en FOS)'
+  ],
+  super_tradicionales: [
+    'Tocosh deshidratado / liofilizado', 'Muña pulverizada', 'Uña de gato (Uncaria tomentosa)',
+    'Sangre de Grado (Croton lechleri)', 'Graviola / Guanábana', 'Chuchuhuasi', 'Polen apícola multifloral'
+  ],
   superalimentos: [
     'Camu Camu en polvo', 'Tocosh deshidratado / liofilizado', 'Cacao criollo puro',
-    'Harina de algarrobo', 'Aceite de Sacha Inchi microencapsulado', 'Espirulina ecológica',
+    'Harina de algarrobo', 'Aceite de Sacha Inchi', 'Espirulina',
     'Chlorella en polvo', 'Harina de lúcuma', 'Aguaymanto deshidratado',
-    'Moringa oleifera en polvo', 'Graviola / Guanábana liofilizada', 'Uña de gato (Uncaria tomentosa)',
-    'Chía negra orgánica', 'Quinua negra gelatinizada', 'Cañihua en polvo',
+    'Moringa oleifera en polvo', 'Graviola / Guanábana', 'Uña de gato (Uncaria tomentosa)',
+    'Chía negra', 'Quinua gelatinizada', 'Cañihua en polvo',
     'Maíz morado (extracto rico en antocianinas)', 'Polvo de yacón (rico en FOS)', 'Polen apícola multifloral',
-    'Chuchuhuasi', 'Sangre de Grado (Croton lechleri)', 'Maca tricolor', 'Muña pulverizada'
+    'Chuchuhuasi', 'Sangre de Grado (Croton lechleri)', 'Kiwicha (amaranto)', 'Muña pulverizada'
+  ],
+
+  // Especialidad 4: Salud Digestiva y Microbiota
+  dig_probioticos: [
+    'Probióticos multicepa (Lactobacillus y Bifidobacterium)', 'Saccharomyces boulardii',
+    'Lactobacillus rhamnosus GG', 'Lactobacillus acidophilus',
+    'Bifidobacterium lactis', 'Bacillus coagulans (esporulado)'
+  ],
+  dig_prebioticos_fibras: [
+    'Inulina (prebiótico soluble)', 'Fructooligosacáridos (FOS)',
+    'Cáscara de psyllium (Psyllium husk)', 'Fibra soluble de manzana',
+    'Semillas de lino molidas', 'Goma guar parcialmente hidrolizada'
+  ],
+  dig_mucosa_estomago: [
+    'Aloe vera en gel o extracto', 'L-Glutamina pura',
+    'Extracto de regaliz desglicirrizinado (DGL)', 'Butirato de sodio microencapsulado',
+    'Zinc carnosina', 'Extracto de manzanilla'
+  ],
+  dig_enzimas_alivio: [
+    'Enzimas digestivas (complejo enzimático)', 'Carbón vegetal activado',
+    'Extracto de jengibre', 'Aceite esencial de menta piperita',
+    'Semillas de hinojo', 'Vinagre de sidra de manzana'
   ],
   digestivo: [
-    'Probióticos multicepa (Lactobacillus + Bifidobacterium)', 'Saccharomyces boulardii',
-    'Inulina de agave / achicoria (Prebiótico)', 'Fructooligosacáridos (FOS) de yacón',
-    'Psyllium husk (Cáscara de psilio)', 'Gel / Extracto de Aloe Vera liofilizado',
-    'Enzimas digestivas (Bromelina + Papaína + Proteasa)', 'Carbón vegetal activado',
-    'L-Glutamina pura', 'Arcilla medicinal purificada (Chacko)',
-    'Fibra de manzana soluble', 'Aceite esencial de orégano microencapsulado',
-    'Clorofila líquida natural', 'Harina de tocosh (fermentado natural)',
-    'Menta piperita deshidratada', 'Extracto de regaliz desglicirrizinado (DGL)',
-    'Extracto de jengibre (Gingerol)', 'Vinagre de sidra de manzana en polvo',
-    'Semillas de lino molidas', 'Semillas de hinojo en polvo',
-    'Lactobacillus rhamnosus GG', 'Butirato de sodio microencapsulado'
+    'Probióticos multicepa (Lactobacillus y Bifidobacterium)', 'Saccharomyces boulardii',
+    'Lactobacillus rhamnosus GG', 'Bacillus coagulans (esporulado)',
+    'Inulina (prebiótico soluble)', 'Fructooligosacáridos (FOS)',
+    'Cáscara de psyllium (Psyllium husk)', 'Fibra soluble de manzana',
+    'Semillas de lino molidas', 'Goma guar parcialmente hidrolizada',
+    'Aloe vera en gel o extracto', 'L-Glutamina pura',
+    'Extracto de regaliz desglicirrizinado (DGL)', 'Butirato de sodio microencapsulado',
+    'Zinc carnosina', 'Extracto de manzanilla',
+    'Enzimas digestivas (complejo enzimático)', 'Carbón vegetal activado',
+    'Extracto de jengibre', 'Aceite esencial de menta piperita',
+    'Semillas de hinojo', 'Vinagre de sidra de manzana'
+  ],
+
+  // Especialidad 5: Movilidad y Salud Articular
+  art_colagenos: [
+    'Colágeno hidrolizado (péptidos bioactivos)', 'Colágeno no desnaturalizado Tipo II (UC-II)',
+    'Colágeno marino hidrolizado', 'Membrana de cáscara de huevo (NEM)',
+    'Caldo de huesos deshidratado', 'Ácido hialurónico oral'
+  ],
+  art_estructurales: [
+    'Sulfato de glucosamina', 'Sulfato de condroitina',
+    'Metilsulfonilmetano (MSM)', 'Ácido hialurónico oral',
+    'Membrana de cáscara de huevo (NEM)', 'Silicio orgánico'
+  ],
+  art_botanicos: [
+    'Cúrcuma estandarizada (curcuminoides)', 'Extracto de pimienta negra (Piperina)',
+    'Extracto de Boswellia serrata', 'Harpagofito (Garra del diablo)',
+    'Uña de gato (Uncaria tomentosa)', 'Extracto de jengibre estandarizado'
+  ],
+  art_cofactores: [
+    'Vitamina C', 'Vitamina D3', 'Vitamina K2 (MK-7)',
+    'Citrato de magnesio', 'Omega 3 (EPA y DHA)', 'Silicio orgánico'
   ],
   articular: [
-    'Colágeno hidrolizado bovino (péptidos bioactivos)', 'Colágeno no desnaturalizado Tipo II (UC-II)',
+    'Colágeno hidrolizado (péptidos bioactivos)', 'Colágeno no desnaturalizado Tipo II (UC-II)',
     'Colágeno marino hidrolizado', 'Sulfato de glucosamina', 'Sulfato de condroitina',
-    'Metilsulfonilmetano (MSM)', 'Cúrcuma estandarizada (95% curcumina)',
-    'Extracto de pimienta negra (Piperina)', 'Cartílago de tiburón',
-    'Ácido hialurónico oral', 'Extracto de Boswellia serrata',
-    'Uña de gato micropulverizada', 'Harpagofito (Garra del diablo)',
-    'Silicio orgánico (extracto de Cola de Caballo)', 'Vitamina C pura (ácido ascórbico / Camu Camu)',
-    'Vitamina D3 vegetal (Colecalciferol)', 'Vitamina K2 (Menaquinona MK-7)',
-    'Citrato de magnesio', 'Aceite de krill (fosfolípidos y astaxantina)',
-    'Sulfato de manganeso', 'Extracto de jengibre estandarizado',
-    'Membrana de cáscara de huevo (NEM)'
+    'Metilsulfonilmetano (MSM)', 'Cúrcuma estandarizada (curcuminoides)',
+    'Extracto de pimienta negra (Piperina)', 'Ácido hialurónico oral',
+    'Extracto de Boswellia serrata', 'Uña de gato (Uncaria tomentosa)',
+    'Harpagofito (Garra del diablo)', 'Silicio orgánico', 'Vitamina C',
+    'Vitamina D3', 'Vitamina K2 (MK-7)', 'Citrato de magnesio',
+    'Omega 3 (EPA y DHA)', 'Extracto de jengibre estandarizado',
+    'Membrana de cáscara de huevo (NEM)', 'Caldo de huesos deshidratado',
+    'Aceite de krill (rico en Omega 3 y astaxantina)'
   ]
 };
 
 // ============================================================================
 // 3. LAS 5 ESPECIALIDADES ABIERTAS + CATÁLOGO DE RETOS EXTRA
-// (Preparado para recibir íconos .webp en public/iconos/cat-<id>.webp)
+// (Conectadas a los 9 íconos .webp en public/iconos/)
 // ============================================================================
 const SPECIALTIES = [
   {
@@ -350,7 +482,7 @@ const SPECIALTIES = [
     certificateTitle: 'Embajador de Superalimentos y Nutrición Ancestral',
     icon: '🌿',
     iconWebp: '/iconos/cat-superalimentos.webp',
-    subtitle: 'Camu Camu, Tocosh liofilizado, Sacha Inchi Omega 3 y Cacao'
+    subtitle: 'Camu Camu, Tocosh, Sacha Inchi Omega 3, Espirulina y Cacao'
   },
   {
     id: 'digestivo',
@@ -358,7 +490,7 @@ const SPECIALTIES = [
     certificateTitle: 'Experto en Cuidado Digestivo e Inmunológico',
     icon: '🌱',
     iconWebp: '/iconos/cat-digestivo.webp',
-    subtitle: 'Aloe vera liofilizado, prebióticos FOS, probióticos y enzimas'
+    subtitle: 'Probióticos, prebióticos, fibra psyllium, aloe vera y enzimas'
   },
   {
     id: 'articular',
@@ -366,7 +498,7 @@ const SPECIALTIES = [
     certificateTitle: 'Especialista en Salud Osteoarticular',
     icon: '🦴',
     iconWebp: '/iconos/cat-articular.webp',
-    subtitle: 'Colágeno Tipo II (UC-II) vs Hidrolizado, Cúrcuma + Piperina'
+    subtitle: 'Colágeno hidrolizado vs. Tipo II (UC-II), cúrcuma, boswellia y cofactores'
   }
 ];
 
@@ -436,126 +568,56 @@ const FALLBACK_QUESTIONS = [
     commercial_tip: 'Respeta siempre la porción que indica la etiqueta del frasco y tómalo con un buen vaso de agua. Si el estreñimiento es frecuente, lo correcto es consultar al médico.'
   },
   {
-    id: 'CIT-002',
-    specialty_id: 'citratos',
-    module_num: 1,
-    dynamic_type: 'D1',
-    statement: '¿Por qué muchas personas prefieren un mineral en forma de citrato o quelado (como bisglicinato) frente a versiones más básicas de farmacia como el óxido?',
-    correct_answer: 'Porque el cuerpo suele absorberlo mejor y cae más suave',
-    distractor_pool_category: '',
-    custom_distractors: 'Porque tiene un sabor más dulce de forma natural|Porque no necesita tomarse con agua|Porque reemplaza por completo las comidas diarias|Porque sirve para curar cualquier malestar en horas',
-    feedback_correct: '¡Muy bien! Las formas orgánicas como los citratos y quelatos se disuelven y aprovechan con mayor facilidad, y suelen ser más amables con el estómago.',
-    feedback_error: 'La ventaja principal de los citratos y minerales quelados es que el organismo los aprovecha mejor y suelen tolerarse con menos pesadez estomacal.',
-    commercial_tip: 'Al comparar dos frascos, no te fijes solo en el precio: revisa qué tipo de mineral trae en la lista de ingredientes.'
-  },
-  {
-    id: 'CIT-003',
-    specialty_id: 'citratos',
-    module_num: 1,
-    dynamic_type: 'D4',
-    statement: 'Todos los suplementos de magnesio que se venden en el mercado se absorben igual y hacen exactamente lo mismo en el cuerpo.',
-    correct_answer: 'Mito',
-    distractor_pool_category: '',
-    custom_distractors: '',
-    feedback_correct: '¡Es un mito! Cada tipo de magnesio está unido a un compuesto distinto, lo que cambia qué tan bien se absorbe y si es más suave o más activo en el intestino.',
-    feedback_error: 'En realidad es un mito: no actúa igual un óxido de magnesio que un citrato o un bisglicinato, tanto en absorción como en tolerancia digestiva.',
-    commercial_tip: 'Antes de comprar un frasco que solo dice "Magnesio" al frente, dale la vuelta y lee el nombre completo del ingrediente (citrato, bisglicinato, cloruro, etc.).'
-  },
-  {
     id: 'ADP-001',
     specialty_id: 'adaptogenos',
+    module_num: 1,
     dynamic_type: 'D3',
     statement: 'Una persona busca un apoyo natural porque siente cansancio mental y dificultad para concentrarse durante su jornada. ¿Qué hongo funcional es el más conocido con foco cognitivo?',
     correct_answer: 'Melena de León (Hericium erinaceus)',
-    distractor_pool_category: 'adaptogenos',
+    distractor_pool_category: 'adaptogenos_hongos',
     custom_distractors: '',
     feedback_correct: '¡Exacto! La Melena de León es el hongo funcional más reconocido dentro de rutinas de concentración y memoria.',
     feedback_error: 'Para foco mental el hongo específico más conocido es la Melena de León. Reishi suele elegirse para descanso y Cordyceps para energía física.',
     commercial_tip: 'Muchas personas prefieren tomarlo por la mañana junto con el desayuno o el café.'
   },
   {
-    id: 'ADP-002',
-    specialty_id: 'adaptogenos',
-    dynamic_type: 'D3',
-    statement: 'Si alguien atraviesa días de mucho estrés laboral y busca un adaptógeno tradicional asociado con la calma y el descanso, ¿cuál es el más conocido?',
-    correct_answer: 'Ashwagandha (Withania somnifera)',
-    distractor_pool_category: 'adaptogenos',
-    custom_distractors: '',
-    feedback_correct: '¡Excelente! La Ashwagandha es uno de los adaptógenos más estudiados para apoyar la respuesta al estrés y el descanso nocturno.',
-    feedback_error: 'Para rutinas de calma y manejo del estrés cotidiano, el adaptógeno más popular es la Ashwagandha.',
-    commercial_tip: 'Suele tomarse por la tarde o noche. Si tomas medicación tiroidea o estás embarazada, consulta primero con tu médico.'
-  },
-  {
     id: 'SUP-001',
     specialty_id: 'superalimentos',
+    module_num: 1,
     dynamic_type: 'D6',
     statement: 'Si consumes espirulina o una fuente de hierro vegetal y quieres ayudar a que tu cuerpo lo absorba mejor, ¿con qué superalimento amazónico rico en vitamina C suele acompañarse?',
     correct_answer: 'Camu Camu en polvo',
-    distractor_pool_category: 'superalimentos',
+    distractor_pool_category: 'super_antioxidantes',
     custom_distractors: '',
     feedback_correct: '¡Brillante! El altísimo aporte natural de vitamina C del Camu Camu ayuda a que el intestino aproveche mucho mejor el hierro vegetal.',
     feedback_error: 'El hierro vegetal se absorbe mejor cuando se acompaña de vitamina C natural, como la del Camu Camu.',
     commercial_tip: 'Acompaña las fuentes de hierro vegetal con vitamina C natural y evita mezclarlas con café, té o leche.'
   },
   {
-    id: 'SUP-002',
-    specialty_id: 'superalimentos',
-    dynamic_type: 'D3',
-    statement: '¿Qué superalimento andino obtenido por fermentación tradicional de la papa es valorado dentro de rutinas tradicionales de cuidado digestivo?',
-    correct_answer: 'Tocosh deshidratado / liofilizado',
-    distractor_pool_category: 'superalimentos',
-    custom_distractors: '',
-    feedback_correct: '¡Correcto! El Tocosh es un fermentado ancestral muy apreciado por quienes buscan sumar alimentos fermentados a su rutina.',
-    feedback_error: 'El fermentado ancestral de la papa conocido en el cuidado digestivo tradicional es el Tocosh.',
-    commercial_tip: 'Si el aroma característico del polvo te resulta fuerte, existen presentaciones en cápsulas mucho más cómodas de tomar.'
-  },
-  {
     id: 'DIG-001',
     specialty_id: 'digestivo',
+    module_num: 1,
     dynamic_type: 'D3',
-    statement: 'Si una persona busca un apoyo botánico suave conocido por su efecto calmante sobre la mucosa del estómago, ¿cuál de estos ingredientes destaca?',
-    correct_answer: 'Gel / Extracto de Aloe Vera liofilizado',
-    distractor_pool_category: 'digestivo',
+    statement: 'Una persona busca una fibra suave que forme un gel al mezclarse con agua para apoyar la regularidad intestinal sin irritar el colon. ¿Qué opción se ajusta mejor?',
+    correct_answer: 'Cáscara de psyllium (Psyllium husk)',
+    distractor_pool_category: 'dig_prebioticos_fibras',
     custom_distractors: '',
-    feedback_correct: '¡Correcto! El gel purificado de aloe vera (libre de aloína irritante) es apreciado por su acción suave y reconfortante.',
-    feedback_error: 'Para brindar suavidad al estómago, el Gel o Extracto de Aloe Vera purificado es una alternativa botánica muy conocida.',
-    commercial_tip: 'Revisa siempre que la etiqueta indique que es aloe vera purificado o libre de aloína, y consulta al médico ante ardor frecuente.'
-  },
-  {
-    id: 'DIG-002',
-    specialty_id: 'digestivo',
-    dynamic_type: 'D1',
-    statement: 'Después de un tratamiento con antibióticos indicado por tu médico, ¿qué suplemento suele consultarse para apoyar el equilibrio de la flora intestinal?',
-    correct_answer: 'Probióticos multicepa (Lactobacillus + Bifidobacterium)',
-    distractor_pool_category: 'digestivo',
-    custom_distractors: '',
-    feedback_correct: '¡Exacto! Aportar bacterias benéficas vivas mediante probióticos ayuda a acompañar la recuperación de la microbiota intestinal.',
-    feedback_error: 'Tras los antibióticos suele recomendarse reponer bacterias benéficas mediante probióticos multicepa.',
-    commercial_tip: 'Toma siempre los probióticos separados al menos 2 horas del antibiótico para que las bacterias vivas no pierdan efecto.'
+    feedback_correct: '¡Muy bien! La cáscara de psyllium es rica en mucílagos solubles que absorben agua y forman un gel suave que facilita el tránsito intestinal.',
+    feedback_error: 'Para lograr un efecto de gel hidratante y suave sobre el tránsito, la cáscara de psyllium es la fibra de referencia.',
+    commercial_tip: 'Siempre consume el psyllium acompañado de abundante agua y mantén buena hidratación durante el resto del día.'
   },
   {
     id: 'ART-001',
     specialty_id: 'articular',
-    dynamic_type: 'D1',
-    statement: '¿Cuál es la diferencia práctica entre el Colágeno Hidrolizado y el Colágeno No Desnaturalizado Tipo II (UC-II)?',
-    correct_answer: 'El hidrolizado aporta aminoácidos en porciones mayores (ej. 10g) y el Tipo II se usa en microdosis (40mg) con foco articular',
-    distractor_pool_category: 'articular',
+    module_num: 1,
+    dynamic_type: 'D3',
+    statement: 'Una persona busca un suplemento en polvo de uso diario para aportar péptidos estructurales orientados a articulaciones, tendones y elasticidad de tejidos. ¿Cuál es el más representativo?',
+    correct_answer: 'Colágeno hidrolizado (péptidos bioactivos)',
+    distractor_pool_category: 'art_colagenos',
     custom_distractors: '',
-    feedback_correct: '¡Excelente distinción! Por eso el colágeno hidrolizado suele venir en polvo (scoops grandes) y el Tipo II en cápsulas muy pequeñas.',
-    feedback_error: 'El colágeno hidrolizado aporta proteínas estructurales en porciones más grandes, mientras el Tipo II (UC-II) se toma en cápsulas de 40 mg pensadas para articulaciones.',
-    commercial_tip: 'Al comparar frascos, nunca compares por peso de cápsula un Tipo II con un hidrolizado: actúan con cantidades totalmente distintas.'
-  },
-  {
-    id: 'ART-002',
-    specialty_id: 'articular',
-    dynamic_type: 'D6',
-    statement: 'La curcumina de la cúrcuma se absorbe poco por sí sola. ¿Con qué extracto natural suele combinarse en suplementos para mejorar notablemente su absorción?',
-    correct_answer: 'Extracto de pimienta negra (Piperina)',
-    distractor_pool_category: 'articular',
-    custom_distractors: '',
-    feedback_correct: '¡Brillante! La piperina de la pimienta negra ayuda al organismo a aprovechar mucha más curcumina.',
-    feedback_error: 'El aliado clásico para mejorar la absorción de la cúrcuma es el extracto de pimienta negra (Piperina).',
-    commercial_tip: 'Acompañar tu cúrcuma con una comida que incluya algo de grasa saludable (como aceite de oliva o aguacate) también facilita su absorción.'
+    feedback_correct: '¡Correcto! El colágeno hidrolizado aporta péptidos de bajo peso molecular fáciles de digerir que sirven como bloques estructurales para tejidos conectivos.',
+    feedback_error: 'Para un aporte diario de aminoácidos y péptidos estructurales en polvo, el colágeno hidrolizado es el suplemento de referencia.',
+    commercial_tip: 'Busca un colágeno hidrolizado sin azúcares añadidos y acompáñalo siempre con una fuente de Vitamina C.'
   }
 ];
 
@@ -569,8 +631,12 @@ function shuffleArray(arr) {
 }
 
 export default function App() {
-  // Splash de entrada (se muestra 1 vez por sesión durante 1.80s + salida suave)
+  const initialTestMode = useMemo(() => getUrlTestParam(), []);
+
+  // Splash de entrada (se muestra 1 vez por sesión, o siempre si se usa ?test=splash; omitido en ?test=celebracion)
   const [showSplash, setShowSplash] = useState(() => {
+    if (initialTestMode === 'splash') return true;
+    if (initialTestMode === 'celebracion') return false;
     try {
       return !sessionStorage.getItem(SPLASH_SESSION_KEY);
     } catch {
@@ -586,7 +652,7 @@ export default function App() {
   };
 
   // 'P1' = Onboarding, 'P2' = Home (4 Pestañas), 'P3' = Pregunta, 'P5' = Fin de Lección, 'PROFILE' = Editar perfil
-  const [screen, setScreen] = useState('P1');
+  const [screen, setScreen] = useState(initialTestMode === 'celebracion' ? 'P5' : 'P1');
   // Subvistas de P1: 'welcome' | 'register' | 'login' | 'forgot'
   const [authView, setAuthView] = useState('welcome');
   // 4 Pestañas sin números: 'ruta' | 'diplomas' | 'retos' | 'ranking'
@@ -599,14 +665,14 @@ export default function App() {
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState('consumidor');
   const [storeName, setStoreName] = useState('');
-  const [xp, setXp] = useState(0);
+  const [xp, setXp] = useState(initialTestMode === 'celebracion' ? 1500 : 0);
   const [streak, setStreak] = useState(1);
   // Corazones por lección (2 corazones por lección, visibles únicamente durante la partida)
   const [lives, setLives] = useState(MAX_LIVES_PER_LESSON);
 
   // Progreso de las 10 lecciones por especialidad (0 a 10)
   const [lessonProgress, setLessonProgress] = useState({
-    citratos: 0,
+    citratos: initialTestMode === 'celebracion' ? LESSONS_PER_SPECIALTY : 0,
     adaptogenos: 0,
     superalimentos: 0,
     digestivo: 0,
@@ -646,14 +712,25 @@ export default function App() {
 
   // Estado de partida activa (10 preguntas por lección, 2 corazones, 3 estrellas)
   const [currentSpecId, setCurrentSpecId] = useState('citratos');
-  const [currentLessonNum, setCurrentLessonNum] = useState(1);
-  const [lessonQuestions, setLessonQuestions] = useState([]);
+  const [currentLessonNum, setCurrentLessonNum] = useState(
+    initialTestMode === 'celebracion' ? LESSONS_PER_SPECIALTY : 1
+  );
+  const [lessonQuestions, setLessonQuestions] = useState(
+    initialTestMode === 'celebracion' ? Array(QUESTIONS_PER_LESSON).fill(FALLBACK_QUESTIONS[0]) : []
+  );
   const [qIndex, setQIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [optionsOnScreen, setOptionsOnScreen] = useState([]);
   const [feedbackState, setFeedbackState] = useState(null);
-  const [correctCountInLesson, setCorrectCountInLesson] = useState(0);
+  const [correctCountInLesson, setCorrectCountInLesson] = useState(
+    initialTestMode === 'celebracion' ? QUESTIONS_PER_LESSON : 0
+  );
   const [lessonResultType, setLessonResultType] = useState('approved');
+  const [lastEarnedXp, setLastEarnedXp] = useState(
+    initialTestMode === 'celebracion' ? 150 : 0
+  );
+  const [lastWasPerfect, setLastWasPerfect] = useState(initialTestMode === 'celebracion');
+  const [lastWasReview, setLastWasReview] = useState(false);
 
   // Estrellas ganadas en tiempo real en la lección actual (1 estrella cada 3 aciertos)
   const currentStarsEarned = Math.min(3, Math.floor(correctCountInLesson / 3));
@@ -665,36 +742,38 @@ export default function App() {
 
   const isMasterUnlocked = completedSpecialtiesCount >= 5;
 
-  // 1. Cargar sesión persistente al abrir la app
+  // 1. Cargar sesión persistente al abrir la app (respetando ?test=celebracion si está activo)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.active) {
-          setUserId(parsed.id || null);
-          setIsGuest(Boolean(parsed.isGuest));
-          setUserName(parsed.alias || 'Visitante');
-          setUserEmail(parsed.email || '');
-          setUserRole(parsed.role || 'consumidor');
-          setStoreName(parsed.store_code || '');
-          setXp(typeof parsed.xp_total === 'number' ? parsed.xp_total : 0);
-          setStreak(parsed.streak_days || 1);
-          setLives(MAX_LIVES_PER_LESSON);
-          if (parsed.lessonProgress) {
-            setLessonProgress(prev => ({ ...prev, ...parsed.lessonProgress }));
-          }
-          setScreen('P2');
-          if (parsed.id) {
-            fetchUserProgressFromCloud(parsed.id);
+    if (initialTestMode !== 'celebracion') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.active) {
+            setUserId(parsed.id || null);
+            setIsGuest(Boolean(parsed.isGuest));
+            setUserName(parsed.alias || 'Visitante');
+            setUserEmail(parsed.email || '');
+            setUserRole(parsed.role || 'consumidor');
+            setStoreName(parsed.store_code || '');
+            setXp(typeof parsed.xp_total === 'number' ? parsed.xp_total : 0);
+            setStreak(parsed.streak_days || 1);
+            setLives(MAX_LIVES_PER_LESSON);
+            if (parsed.lessonProgress) {
+              setLessonProgress(prev => ({ ...prev, ...parsed.lessonProgress }));
+            }
+            setScreen('P2');
+            if (parsed.id) {
+              fetchUserProgressFromCloud(parsed.id);
+            }
           }
         }
+      } catch (e) {
+        console.error('Error leyendo sesión local:', e);
       }
-    } catch (e) {
-      console.error('Error leyendo sesión local:', e);
     }
     fetchCloudData();
-  }, []);
+  }, [initialTestMode]);
 
   const saveLocalSession = (sessionData) => {
     try {
@@ -730,8 +809,8 @@ export default function App() {
     try {
       setDbStatus('connecting');
       const [qData, pData, uData] = await Promise.all([
-        supabaseRequest('questions?select=*'),
-        supabaseRequest('distractor_pools?select=*'),
+        supabaseRequest('questions?select=*&order=id.asc&limit=1000'),
+        supabaseRequest('distractor_pools?select=*&limit=1000'),
         supabaseRequest('users?select=*&order=xp_total.desc&limit=25')
       ]);
 
@@ -1128,7 +1207,7 @@ export default function App() {
     setScreen('P1');
   };
 
-  // Sincronización automática en segundo plano con Supabase (sin botón manual)
+  // Sincronización automática en segundo plano con Supabase
   const syncUserToSupabase = async (newXp = xp, specIdUpdated = null, newLessonCount = null) => {
     const updatedMap = specIdUpdated
       ? { ...lessonProgress, [specIdUpdated]: newLessonCount }
@@ -1208,7 +1287,7 @@ export default function App() {
       const updatedUsers = await supabaseRequest('users?select=*&order=xp_total.desc&limit=25');
       if (updatedUsers) setLeaderboard(updatedUsers);
     } catch (e) {
-      setSyncMessage(`⚠️ Sin conexión temporal: tu avance quedó guardado en este dispositivo.`);
+      setSyncMessage('⚠️ Sin conexión temporal: tu avance quedó guardado en este dispositivo.');
       setTimeout(() => setSyncMessage(''), 4000);
     }
   };
@@ -1260,6 +1339,9 @@ export default function App() {
     setCorrectCountInLesson(0);
     setLives(MAX_LIVES_PER_LESSON);
     setFeedbackState(null);
+    setLastEarnedXp(0);
+    setLastWasPerfect(false);
+    setLastWasReview(false);
     setLessonResultType('approved');
     setScreen('P3');
   };
@@ -1306,13 +1388,13 @@ export default function App() {
     setOptionsOnScreen(shuffleArray([correctClean, ...chosenDistractors]));
   }, [currentQ, dbPools]);
 
+  // Al comprobar respuesta NO se suman XP al marcador global todavía (se acreditan solo al aprobar la lección)
   const handleVerifyAnswer = () => {
     if (!selectedOption) return;
     const isRight = selectedOption.trim() === (currentQ.correct_answer || '').trim();
     if (isRight) {
       setFeedbackState('correct');
       setCorrectCountInLesson(c => c + 1);
-      setXp(x => x + 15);
     } else {
       setFeedbackState('wrong');
       setLives(l => Math.max(0, l - 1));
@@ -1320,23 +1402,38 @@ export default function App() {
   };
 
   const handleNextQuestion = () => {
+    // 1. Si perdió los 2 corazones: 0 XP y a repetir la lección
     if (lives <= 0) {
+      setLastEarnedXp(0);
+      setLastWasPerfect(false);
+      setLastWasReview(false);
       setLessonResultType('no_lives');
       setScreen('P5');
       return;
     }
 
+    // 2. Siguiente pregunta dentro de la lección
     if (qIndex + 1 < lessonQuestions.length) {
       setQIndex(i => i + 1);
       return;
     }
 
+    // 3. Cierre de las 10 preguntas: acreditar XP solo si alcanza 3 estrellas (9 o 10 aciertos)
     if (correctCountInLesson >= MIN_CORRECT_FOR_3_STARS) {
-      const bonusXp = 45;
-      const newTotalXp = xp + bonusXp;
-      setXp(newTotalXp);
-
       const prevDone = lessonProgress[currentSpecId] || 0;
+      const isReview = currentLessonNum <= prevDone;
+      const isPerfect = correctCountInLesson >= QUESTIONS_PER_LESSON;
+
+      const earnedXp = isReview
+        ? XP_REVIEW_BONUS
+        : (correctCountInLesson * XP_PER_CORRECT) + XP_BONUS_APPROVE + (isPerfect ? XP_BONUS_PERFECT : 0);
+
+      const newTotalXp = xp + earnedXp;
+      setXp(newTotalXp);
+      setLastEarnedXp(earnedXp);
+      setLastWasPerfect(isPerfect);
+      setLastWasReview(isReview);
+
       const updatedLessonNum = Math.min(LESSONS_PER_SPECIALTY, Math.max(prevDone, currentLessonNum));
 
       setLessonProgress(prev => ({
@@ -1348,6 +1445,9 @@ export default function App() {
       syncUserToSupabase(newTotalXp, currentSpecId, updatedLessonNum);
       setScreen('P5');
     } else {
+      setLastEarnedXp(0);
+      setLastWasPerfect(false);
+      setLastWasReview(false);
       setLessonResultType('insufficient_stars');
       setScreen('P5');
     }
@@ -1450,7 +1550,7 @@ export default function App() {
           : 'bg-[#F4F6F4] sm:bg-slate-900 pt-2 sm:pt-3 pb-24 px-2'
       }`}
     >
-      {/* Animación de entrada (Semilla -> Personaje, 1.80s) */}
+      {/* Animación de entrada (Semilla -> Personaje, 1.80s sincronizado con onLoad) */}
       {showSplash && <SplashIntro onFinish={handleFinishSplash} />}
 
       {/* Barra superior limpia (oculta en Bienvenida/Onboarding para mantener pantalla pura) */}
@@ -1552,7 +1652,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Pie limpio e independiente */}
                 <div className="pt-6 text-center space-y-1">
                   <p className="text-xs font-semibold text-slate-500">
                     © NatuSana • Todos los derechos reservados
@@ -2065,7 +2164,7 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* BARRA DE ESTADÍSTICAS Y 4 PESTAÑAS LIMPIAS (SIN NÚMEROS NI SINCRONIZAR) */}
+        {/* BARRA DE ESTADÍSTICAS Y 4 PESTAÑAS LIMPIAS (ÍCONOS WEBP APROBADOS)    */}
         {/* ===================================================================== */}
         {screen !== 'P1' && screen !== 'P3' && screen !== 'PROFILE' && (
           <div className="bg-white border-b border-slate-200 sticky top-0 z-30">
@@ -2092,7 +2191,7 @@ export default function App() {
               )}
             </div>
 
-            {/* 4 Pestañas sin números, estilo claro listo para íconos .webp a color */}
+            {/* 4 Pestañas con íconos .webp en tamaño balanceado (w-8 h-8) */}
             <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 bg-white">
               <button
                 onClick={() => { setScreen('P2'); setActiveTab('ruta'); }}
@@ -2105,8 +2204,8 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-ruta.webp"
                   alt="Ruta"
-                  className="w-5 h-5"
-                  fallback={<Sparkles className="w-4 h-4" />}
+                  className="w-8 h-8"
+                  fallback={<Sparkles className="w-5 h-5" />}
                 />
                 <span className="text-[11px] font-extrabold">Ruta</span>
               </button>
@@ -2122,8 +2221,8 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-diplomas.webp"
                   alt="Diplomas"
-                  className="w-5 h-5"
-                  fallback={<Award className="w-4 h-4" />}
+                  className="w-8 h-8"
+                  fallback={<Award className="w-5 h-5" />}
                 />
                 <span className="text-[11px] font-extrabold">Diplomas</span>
               </button>
@@ -2139,8 +2238,8 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-retos.webp"
                   alt="Retos"
-                  className="w-5 h-5"
-                  fallback={<Gamepad2 className="w-4 h-4" />}
+                  className="w-8 h-8"
+                  fallback={<Gamepad2 className="w-5 h-5" />}
                 />
                 <span className="text-[11px] font-extrabold">Retos</span>
               </button>
@@ -2156,8 +2255,8 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-ranking.webp"
                   alt="Ranking"
-                  className="w-5 h-5"
-                  fallback={<Trophy className="w-4 h-4" />}
+                  className="w-8 h-8"
+                  fallback={<Trophy className="w-5 h-5" />}
                 />
                 <span className="text-[11px] font-extrabold">Ranking</span>
               </button>
@@ -2208,7 +2307,7 @@ export default function App() {
                     </span>
                     <h2 className="text-lg font-extrabold mt-1 truncate">¡Hola, {userName}!</h2>
                     <p className="text-xs text-emerald-100 leading-snug">
-                      10 preguntas y 2 corazones por lección. Consigue 3 estrellas (9/10) para avanzar.
+                      10 preguntas y 2 corazones por lección. Consigue 3 estrellas (9/10) y gana hasta 150 XP.
                     </p>
                   </div>
                   <div className="bg-white/95 rounded-2xl p-1 shadow-sm shrink-0">
@@ -2233,7 +2332,7 @@ export default function App() {
                       >
                         <div className="flex items-start gap-3.5">
                           <div
-                            className={`w-14 h-14 p-2 rounded-2xl flex items-center justify-center text-2xl shrink-0 border shadow-xs ${
+                            className={`w-16 h-16 p-1.5 rounded-2xl flex items-center justify-center text-3xl shrink-0 border shadow-xs ${
                               isCertified
                                 ? 'bg-emerald-50 border-emerald-300 text-[#066A2E]'
                                 : 'bg-amber-50 border-amber-200 text-amber-600'
@@ -2242,7 +2341,7 @@ export default function App() {
                             <WebpIconWithFallback
                               src={spec.iconWebp}
                               alt={spec.title}
-                              className="w-10 h-10"
+                              className="w-14 h-14"
                               fallback={<span>{spec.icon}</span>}
                             />
                           </div>
@@ -2357,11 +2456,11 @@ export default function App() {
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1 gap-2">
-                          <span className="text-xs font-black text-[#066A2E] flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-black text-[#066A2E] flex items-center gap-2.5 min-w-0">
                             <WebpIconWithFallback
                               src={spec.iconWebp}
                               alt={spec.title}
-                              className="w-6 h-6 shrink-0"
+                              className="w-8 h-8 shrink-0"
                               fallback={<span>{spec.icon}</span>}
                             />
                             <span className="truncate">{spec.title}</span>
@@ -2653,9 +2752,16 @@ export default function App() {
                     alt={feedbackState === 'correct' ? 'Respuesta correcta' : 'Respuesta incorrecta'}
                   />
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-extrabold text-base text-slate-900">
-                      {feedbackState === 'correct' ? '✅ ¡Excelente respuesta!' : '❌ Respuesta incorrecta'}
-                    </h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-extrabold text-base text-slate-900">
+                        {feedbackState === 'correct' ? '✅ ¡Excelente respuesta!' : '❌ Respuesta incorrecta'}
+                      </h4>
+                      {feedbackState === 'correct' && (
+                        <span className="text-[11px] font-black text-[#066A2E] bg-emerald-100 px-2 py-0.5 rounded-full shrink-0">
+                          +{XP_PER_CORRECT} XP
+                        </span>
+                      )}
+                    </div>
                     {feedbackState === 'wrong' && (
                       <span className="inline-block mt-0.5 text-xs font-extrabold text-red-600 bg-red-100 px-2 py-0.5 rounded-md">
                         {lives > 0 ? '¡Cuidado! Te queda 1 ❤️' : '💔 Sin vidas (0/2)'}
@@ -2719,6 +2825,18 @@ export default function App() {
                   Acertaste {correctCountInLesson} de {lessonQuestions.length} preguntas y ganaste las 3 estrellas.
                 </p>
 
+                {/* Desglose transparente de XP ganados */}
+                <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-900">
+                  <span>🪙 +{lastEarnedXp} XP ganados</span>
+                  {lastWasReview ? (
+                    <span className="text-[11px] font-bold text-amber-700">(Bono por repaso)</span>
+                  ) : lastWasPerfect ? (
+                    <span className="text-[11px] font-bold text-[#066A2E]">(¡Ronda perfecta +{XP_BONUS_PERFECT} XP!)</span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-amber-700">(incluye +{XP_BONUS_APPROVE} XP bono)</span>
+                  )}
+                </div>
+
                 <div className="my-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
                   <p className="text-xs font-extrabold text-emerald-900 mb-1">
                     Avance hacia el Diploma de la Especialidad:
@@ -2769,13 +2887,14 @@ export default function App() {
                   ¡A repetir la Lección {currentLessonNum}!
                 </h2>
                 <p className="text-xs text-slate-600 mt-1.5 max-w-xs mx-auto leading-relaxed">
-                  Para aprobar la lección necesitas acumular las <strong>3 estrellas amarillas (mínimo 9 de 10 aciertos)</strong> sin perder tus 2 corazones.
+                  Para aprobar la lección y sumar tus XP necesitas las <strong>3 estrellas amarillas (mínimo 9 de 10 aciertos)</strong> sin perder tus 2 corazones.
                 </p>
 
                 <div className="my-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left text-xs text-amber-900 space-y-1">
                   <p className="font-extrabold">📌 Resumen de tu intento:</p>
                   <p>• Aciertos logrados: <strong>{correctCountInLesson} de 10</strong> ({currentStarsEarned} de 3 estrellas)</p>
-                  <p>• Tus lecciones anteriores ya aprobadas ({lessonProgress[currentSpecId] || 0}/{LESSONS_PER_SPECIALTY}) están a salvo.</p>
+                  <p>• Puntos acreditados en este intento: <strong>0 XP</strong> (se suman al aprobar la lección)</p>
+                  <p>• Tus lecciones anteriores ya aprobadas ({lessonProgress[currentSpecId] || 0}/{LESSONS_PER_SPECIALTY}) siguen a salvo.</p>
                 </div>
               </div>
             )}
@@ -2845,21 +2964,25 @@ export default function App() {
             href={BANNER_CONFIG.linkUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="pointer-events-auto w-full max-w-md h-14 sm:h-16 rounded-2xl overflow-hidden shadow-2xl border-2 border-emerald-600/90 bg-slate-900 relative flex items-center justify-between px-3.5 group"
+            className="pointer-events-auto w-full max-w-md h-14 sm:h-16 rounded-2xl overflow-hidden shadow-2xl border-2 border-emerald-600/90 bg-gradient-to-r from-slate-950 via-[#072B1A] to-emerald-950 relative flex items-center justify-between px-3.5 group"
           >
-            <img
-              src={BANNER_CONFIG.imageUrl}
-              alt={BANNER_CONFIG.altText}
-              className="absolute inset-0 w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-300"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/65 to-emerald-950/80" />
+            {BANNER_CONFIG.imageUrl && (
+              <>
+                <img
+                  src={BANNER_CONFIG.imageUrl}
+                  alt={BANNER_CONFIG.titleText}
+                  className="absolute inset-0 w-full h-full object-cover opacity-55 group-hover:scale-105 transition-transform duration-300"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/65 to-emerald-950/80" />
+              </>
+            )}
 
             <div className="relative z-10 flex flex-col justify-center min-w-0 pr-2">
               <span className="text-[9px] font-black uppercase tracking-wider text-emerald-300">
                 {BANNER_CONFIG.badgeText}
               </span>
-              <p className="text-xs sm:text-sm font-extrabold text-white truncate">
-                {BANNER_CONFIG.altText}
+              <p className="text-[11px] sm:text-xs font-extrabold text-white tracking-wide truncate">
+                {BANNER_CONFIG.titleText}
               </p>
             </div>
 
