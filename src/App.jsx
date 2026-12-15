@@ -48,7 +48,7 @@ const BANNER_CONFIG = {
   imageUrl: '',
   linkUrl:
     'https://wa.me/51954020424?text=Hola%2C%20vi%20el%20espacio%20publicitario%20en%20la%20app%20NatuSana%20y%20quiero%20informaci%C3%B3n%20para%20auspiciar%20mi%20marca%20o%20tienda.',
-  badgeText: 'PUBLICIDAD EN NATUSANA',
+  badgeText: '',
   titleText: 'ESPACIO RESERVADO PARA AUSPICIADORES',
   ctaText: 'Anuncia aquí'
 };
@@ -102,7 +102,16 @@ const getUrlTestParam = () => {
 // ============================================================================
 function NatuSanaLogo({ size = 'sm' }) {
   const [idx, setIdx] = useState(0);
-  const dimensions = size === 'xl' ? 'w-36 h-36' : size === 'lg' ? 'w-28 h-28' : size === 'md' ? 'w-14 h-14' : 'w-8 h-8';
+  const dimensions =
+    size === 'xl'
+      ? 'w-36 h-36'
+      : size === 'lg'
+      ? 'w-28 h-28'
+      : size === 'md'
+      ? 'w-14 h-14'
+      : size === 'header'
+      ? 'w-11 h-11'
+      : 'w-8 h-8';
 
   if (idx < LOGO_PATHS.length) {
     return (
@@ -118,7 +127,15 @@ function NatuSanaLogo({ size = 'sm' }) {
   return (
     <div
       className={`${
-        size === 'xl' ? 'w-32 h-32 rounded-3xl' : size === 'lg' ? 'w-24 h-24 rounded-[26px]' : size === 'md' ? 'w-12 h-12 rounded-2xl' : 'w-8 h-8 rounded-xl'
+        size === 'xl'
+          ? 'w-32 h-32 rounded-3xl'
+          : size === 'lg'
+          ? 'w-24 h-24 rounded-[26px]'
+          : size === 'md'
+          ? 'w-12 h-12 rounded-2xl'
+          : size === 'header'
+          ? 'w-11 h-11 rounded-2xl'
+          : 'w-8 h-8 rounded-xl'
       } bg-gradient-to-b from-[#34C73B] to-[#066A2E] flex items-center justify-center shadow-sm p-1.5 select-none`}
     >
       <svg viewBox="0 0 120 120" className="w-full h-full">
@@ -221,14 +238,14 @@ function SplashIntro({ onFinish }) {
           alt="NatuSana"
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgFailed(true)}
-          className={`w-52 h-52 object-contain transition-opacity duration-150 ${
+          className={`w-64 h-64 object-contain transition-opacity duration-150 ${
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />
       ) : (
         <NatuSanaLogo size="xl" />
       )}
-      <div className="mt-3 text-2xl font-black tracking-tight">
+      <div className="-mt-6 text-4xl font-black tracking-tight">
         <span className="text-[#066A2E]">Natu</span>
         <span className="text-[#49B618]">Sana</span>
       </div>
@@ -258,7 +275,7 @@ function CategoryCelebration({ specialtyId }) {
           src={sources[imgStep]}
           alt="¡Categoría completada!"
           onError={() => setImgStep(s => s + 1)}
-          className="w-48 h-48 object-contain"
+          className="w-52 h-52 object-contain"
         />
         <span className="mt-2 text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
           ¡Especialidad 100 % Completada!
@@ -1553,47 +1570,51 @@ export default function App() {
       {/* Animación de entrada (Semilla -> Personaje, 1.80s sincronizado con onLoad) */}
       {showSplash && <SplashIntro onFinish={handleFinishSplash} />}
 
-      {/* Barra superior limpia (oculta en Bienvenida/Onboarding para mantener pantalla pura) */}
+      {/* Barra superior con logo y marca protagonistas (oculta en Bienvenida/Onboarding) */}
       {!isOnboarding && (
-        <div className="w-full max-w-md mb-2 px-3.5 py-2 rounded-2xl bg-slate-900 sm:bg-slate-800/95 border border-slate-800 sm:border-slate-700 flex items-center justify-between text-xs text-slate-200 shadow-sm">
-          <div className="flex items-center gap-2 min-w-0">
-            <NatuSanaLogo size="sm" />
-            <span className="font-black text-white shrink-0 tracking-tight text-sm">
-              Natu<span className="text-[#65C435]">Sana</span>
-            </span>
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${dbStatus === 'online' ? 'bg-emerald-400' : 'bg-amber-400'}`}
-              title={dbStatus === 'online' ? 'Conectado' : 'Modo local'}
-            />
-            {isGuest ? (
-              <span className="text-[11px] text-emerald-300 font-semibold truncate">
-                Visitante
+        <div className="w-full max-w-md mb-2 px-3.5 py-2.5 rounded-2xl bg-slate-900 sm:bg-slate-800/95 border border-slate-800 sm:border-slate-700 flex items-center justify-between gap-2 text-xs text-slate-200 shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <NatuSanaLogo size="header" />
+            <div className="flex flex-col min-w-0">
+              <span className="font-black text-white tracking-tight text-xl leading-none">
+                Natu<span className="text-[#65C435]">Sana</span>
               </span>
-            ) : (
-              <button
-                onClick={openProfileEditor}
-                className="text-[11px] text-emerald-300 hover:text-white font-semibold truncate flex items-center gap-1 underline-offset-2 hover:underline"
-                title="Editar mi perfil"
-              >
-                <span className="truncate">{userName}</span>
-                <UserCog className="w-3.5 h-3.5 inline shrink-0" />
-              </button>
-            )}
+              <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${dbStatus === 'online' ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                  title={dbStatus === 'online' ? 'Conectado' : 'Modo local'}
+                />
+                {isGuest ? (
+                  <span className="text-[11px] text-emerald-300 font-semibold truncate">
+                    Visitante
+                  </span>
+                ) : (
+                  <button
+                    onClick={openProfileEditor}
+                    className="text-[11px] text-emerald-300 hover:text-white font-semibold truncate flex items-center gap-1 underline-offset-2 hover:underline"
+                    title="Editar mi perfil"
+                  >
+                    <span className="truncate">{userName}</span>
+                    <UserCog className="w-3.5 h-3.5 inline shrink-0" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {isGuest ? (
             <button
               onClick={() => { setAuthView('register'); setScreen('P1'); }}
-              className="px-2.5 py-1.5 rounded-xl bg-[#066A2E] hover:bg-[#055524] text-[11px] font-bold text-white transition flex items-center gap-1 shrink-0"
+              className="px-3 py-2 rounded-xl bg-[#066A2E] hover:bg-[#055524] text-xs font-bold text-white transition flex items-center gap-1.5 shrink-0"
             >
-              <UserPlus className="w-3 h-3" /> Crear cuenta
+              <UserPlus className="w-3.5 h-3.5" /> Crear cuenta
             </button>
           ) : (
             <button
               onClick={handleLogout}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-slate-200 transition flex items-center gap-1 shrink-0"
+              className="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200 transition flex items-center gap-1.5 shrink-0"
             >
-              <LogOut className="w-3 h-3" /> Salir
+              <LogOut className="w-3.5 h-3.5" /> Salir
             </button>
           )}
         </div>
@@ -2191,11 +2212,13 @@ export default function App() {
               )}
             </div>
 
-            {/* 4 Pestañas con íconos .webp en tamaño balanceado (w-8 h-8) */}
+            {/* 4 Pestañas solo con íconos .webp grandes (44x44 px, sin texto visible) */}
             <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 bg-white">
               <button
                 onClick={() => { setScreen('P2'); setActiveTab('ruta'); }}
-                className={`py-2 px-1 rounded-2xl flex flex-col items-center gap-1 transition border ${
+                aria-label="Ruta"
+                title="Ruta"
+                className={`py-2 px-1 rounded-2xl flex items-center justify-center transition border ${
                   screen === 'P2' && activeTab === 'ruta'
                     ? 'bg-emerald-50 text-[#066A2E] border-emerald-200 shadow-xs'
                     : 'bg-transparent border-transparent text-slate-500 hover:bg-slate-50'
@@ -2204,15 +2227,16 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-ruta.webp"
                   alt="Ruta"
-                  className="w-8 h-8"
-                  fallback={<Sparkles className="w-5 h-5" />}
+                  className="w-11 h-11"
+                  fallback={<Sparkles className="w-7 h-7" />}
                 />
-                <span className="text-[11px] font-extrabold">Ruta</span>
               </button>
 
               <button
                 onClick={() => { setScreen('P2'); setActiveTab('diplomas'); }}
-                className={`py-2 px-1 rounded-2xl flex flex-col items-center gap-1 transition border ${
+                aria-label="Diplomas"
+                title="Diplomas"
+                className={`py-2 px-1 rounded-2xl flex items-center justify-center transition border ${
                   screen === 'P2' && activeTab === 'diplomas'
                     ? 'bg-emerald-50 text-[#066A2E] border-emerald-200 shadow-xs'
                     : 'bg-transparent border-transparent text-slate-500 hover:bg-slate-50'
@@ -2221,15 +2245,16 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-diplomas.webp"
                   alt="Diplomas"
-                  className="w-8 h-8"
-                  fallback={<Award className="w-5 h-5" />}
+                  className="w-11 h-11"
+                  fallback={<Award className="w-7 h-7" />}
                 />
-                <span className="text-[11px] font-extrabold">Diplomas</span>
               </button>
 
               <button
                 onClick={() => { setScreen('P2'); setActiveTab('retos'); }}
-                className={`py-2 px-1 rounded-2xl flex flex-col items-center gap-1 transition border ${
+                aria-label="Retos"
+                title="Retos"
+                className={`py-2 px-1 rounded-2xl flex items-center justify-center transition border ${
                   screen === 'P2' && activeTab === 'retos'
                     ? 'bg-emerald-50 text-[#066A2E] border-emerald-200 shadow-xs'
                     : 'bg-transparent border-transparent text-slate-500 hover:bg-slate-50'
@@ -2238,15 +2263,16 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-retos.webp"
                   alt="Retos"
-                  className="w-8 h-8"
-                  fallback={<Gamepad2 className="w-5 h-5" />}
+                  className="w-11 h-11"
+                  fallback={<Gamepad2 className="w-7 h-7" />}
                 />
-                <span className="text-[11px] font-extrabold">Retos</span>
               </button>
 
               <button
                 onClick={() => { setScreen('P2'); setActiveTab('ranking'); }}
-                className={`py-2 px-1 rounded-2xl flex flex-col items-center gap-1 transition border ${
+                aria-label="Ranking"
+                title="Ranking"
+                className={`py-2 px-1 rounded-2xl flex items-center justify-center transition border ${
                   screen === 'P2' && activeTab === 'ranking'
                     ? 'bg-amber-50 text-amber-700 border-amber-200 shadow-xs'
                     : 'bg-transparent border-transparent text-slate-500 hover:bg-slate-50'
@@ -2255,10 +2281,9 @@ export default function App() {
                 <WebpIconWithFallback
                   src="/iconos/tab-ranking.webp"
                   alt="Ranking"
-                  className="w-8 h-8"
-                  fallback={<Trophy className="w-5 h-5" />}
+                  className="w-11 h-11"
+                  fallback={<Trophy className="w-7 h-7" />}
                 />
-                <span className="text-[11px] font-extrabold">Ranking</span>
               </button>
             </div>
 
@@ -2296,22 +2321,20 @@ export default function App() {
             {/* PESTAÑA: RUTA */}
             {activeTab === 'ruta' && (
               <div>
-                <div className="bg-gradient-to-r from-[#066A2E] to-emerald-700 rounded-2xl p-4 text-white mb-4 shadow-md flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="text-[10px] uppercase tracking-wider font-extrabold bg-white/20 px-2 py-0.5 rounded-md">
+                <div className="bg-gradient-to-r from-emerald-50 via-[#E6F7EC] to-emerald-100/80 border border-emerald-200/90 rounded-2xl p-4 mb-4 shadow-sm flex items-center gap-3.5">
+                  <MascotState state="saludando" className="w-[88px] h-[88px] drop-shadow-sm" alt="¡Hola!" />
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block text-[10px] uppercase tracking-wider font-extrabold bg-[#066A2E]/10 text-[#066A2E] border border-[#066A2E]/20 px-2 py-0.5 rounded-md">
                       {isGuest
                         ? 'MODO EXPLORACIÓN'
                         : storeName
                         ? `TIENDA: ${storeName}`
                         : 'PERFIL: CONSUMIDOR'}
                     </span>
-                    <h2 className="text-lg font-extrabold mt-1 truncate">¡Hola, {userName}!</h2>
-                    <p className="text-xs text-emerald-100 leading-snug">
+                    <h2 className="text-lg font-black text-slate-900 mt-1 truncate">¡Hola, {userName}!</h2>
+                    <p className="text-xs text-slate-600 font-medium leading-snug mt-0.5">
                       10 preguntas y 2 corazones por lección. Consigue 3 estrellas (9/10) y gana hasta 150 XP.
                     </p>
-                  </div>
-                  <div className="bg-white/95 rounded-2xl p-1 shadow-sm shrink-0">
-                    <MascotState state="saludando" className="w-16 h-16" alt="¡Hola!" />
                   </div>
                 </div>
 
@@ -2330,21 +2353,23 @@ export default function App() {
                           isCertified ? 'border-[#066A2E]' : 'border-slate-200 hover:border-emerald-400'
                         }`}
                       >
-                        <div className="flex items-start gap-3.5">
-                          <div
-                            className={`w-16 h-16 p-1.5 rounded-2xl flex items-center justify-center text-3xl shrink-0 border shadow-xs ${
-                              isCertified
-                                ? 'bg-emerald-50 border-emerald-300 text-[#066A2E]'
-                                : 'bg-amber-50 border-amber-200 text-amber-600'
-                            }`}
-                          >
-                            <WebpIconWithFallback
-                              src={spec.iconWebp}
-                              alt={spec.title}
-                              className="w-14 h-14"
-                              fallback={<span>{spec.icon}</span>}
-                            />
-                          </div>
+                        <div className="flex items-center gap-3.5">
+                          <WebpIconWithFallback
+                            src={spec.iconWebp}
+                            alt={spec.title}
+                            className="w-20 h-20 shrink-0"
+                            fallback={
+                              <div
+                                className={`w-20 h-20 rounded-2xl flex items-center justify-center text-3xl shrink-0 border ${
+                                  isCertified
+                                    ? 'bg-emerald-50 border-emerald-300 text-[#066A2E]'
+                                    : 'bg-amber-50 border-amber-200 text-amber-600'
+                                }`}
+                              >
+                                {spec.icon}
+                              </div>
+                            }
+                          />
 
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-1">
@@ -2460,7 +2485,7 @@ export default function App() {
                             <WebpIconWithFallback
                               src={spec.iconWebp}
                               alt={spec.title}
-                              className="w-8 h-8 shrink-0"
+                              className="w-11 h-11 shrink-0"
                               fallback={<span>{spec.icon}</span>}
                             />
                             <span className="truncate">{spec.title}</span>
@@ -2498,18 +2523,16 @@ export default function App() {
             {/* PESTAÑA: RETOS (CON MASCOTA IDEA 04) */}
             {activeTab === 'retos' && (
               <div className="space-y-3.5">
-                <div className="bg-gradient-to-r from-[#066A2E] to-teal-700 rounded-2xl p-4 text-white shadow-md flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+                <div className="bg-gradient-to-r from-emerald-50 via-[#E6F7F2] to-teal-100/75 border border-teal-200/90 rounded-2xl p-4 shadow-sm flex items-center gap-3.5">
+                  <MascotState state="idea" className="w-[88px] h-[88px] drop-shadow-sm" alt="Retos" />
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block text-[10px] font-black uppercase tracking-wider bg-teal-700/10 text-teal-800 border border-teal-700/20 px-2.5 py-0.5 rounded-full">
                       Gimnasio Mental NatuSana
                     </span>
-                    <h2 className="text-lg font-black mt-1">Actividades por Puntos Extra</h2>
-                    <p className="text-xs text-emerald-100 mt-0.5">
+                    <h2 className="text-lg font-black text-slate-900 mt-1">Actividades por Puntos Extra</h2>
+                    <p className="text-xs text-slate-600 font-medium mt-0.5 leading-snug">
                       Dinámicas interactivas que iremos desbloqueando para sumar XP en el Ranking.
                     </p>
-                  </div>
-                  <div className="bg-white/95 rounded-2xl p-1 shadow-sm shrink-0">
-                    <MascotState state="idea" className="w-16 h-16" alt="Retos" />
                   </div>
                 </div>
 
@@ -2547,18 +2570,16 @@ export default function App() {
             {/* PESTAÑA: RANKING (CON MASCOTA TROFEO 09) */}
             {activeTab === 'ranking' && (
               <div className="space-y-4">
-                <div className="bg-gradient-to-r from-amber-500 to-amber-600 rounded-2xl p-4 text-white shadow-md flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+                <div className="bg-gradient-to-r from-amber-50 via-[#FFF8E1] to-amber-100/80 border border-amber-200/90 rounded-2xl p-4 shadow-sm flex items-center gap-3.5">
+                  <MascotState state="trofeo" className="w-[88px] h-[88px] drop-shadow-sm" alt="Ranking" />
+                  <div className="min-w-0 flex-1">
+                    <span className="inline-block text-[10px] font-black uppercase tracking-wider bg-amber-600/15 text-amber-800 border border-amber-600/20 px-2.5 py-0.5 rounded-full">
                       Comunidad NatuSana
                     </span>
-                    <h2 className="text-lg font-black mt-1">Ranking Oficial en Vivo</h2>
-                    <p className="text-xs text-amber-100 mt-0.5">
+                    <h2 className="text-lg font-black text-slate-900 mt-1">Ranking Oficial en Vivo</h2>
+                    <p className="text-xs text-amber-900/75 font-semibold mt-0.5">
                       {storeName ? `Tienda: ${storeName}` : 'Perfil: Consumidor'}
                     </p>
-                  </div>
-                  <div className="bg-white/95 rounded-2xl p-1 shadow-sm shrink-0">
-                    <MascotState state="trofeo" className="w-16 h-16" alt="Ranking" />
                   </div>
                 </div>
 
@@ -2977,16 +2998,18 @@ export default function App() {
               </>
             )}
 
-            <div className="relative z-10 flex flex-col justify-center min-w-0 pr-2">
-              <span className="text-[9px] font-black uppercase tracking-wider text-emerald-300">
-                {BANNER_CONFIG.badgeText}
-              </span>
-              <p className="text-[11px] sm:text-xs font-extrabold text-white tracking-wide truncate">
+            <div className="relative z-10 flex flex-col justify-center min-w-0 pr-3">
+              {BANNER_CONFIG.badgeText && (
+                <span className="text-[9px] font-black uppercase tracking-wider text-emerald-300 leading-none mb-0.5">
+                  {BANNER_CONFIG.badgeText}
+                </span>
+              )}
+              <p className="text-[11px] sm:text-xs font-extrabold text-white tracking-wide leading-tight">
                 {BANNER_CONFIG.titleText}
               </p>
             </div>
 
-            <span className="relative z-10 shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 group-hover:bg-emerald-400 text-slate-950 font-black text-[11px] flex items-center gap-1 shadow-md transition">
+            <span className="relative z-10 shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500 group-hover:bg-emerald-400 text-slate-950 font-black text-[11px] flex items-center gap-1 shadow-md transition">
               {BANNER_CONFIG.ctaText} <ExternalLink className="w-3 h-3" />
             </span>
           </a>
